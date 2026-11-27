@@ -1,0 +1,5 @@
+[component]
+name = "SigmaOS-craft-3d"
+version = "0.1.0"
+category = "craft"
+description = "Craft 3D modeling and scene studio for SigmaOS"
