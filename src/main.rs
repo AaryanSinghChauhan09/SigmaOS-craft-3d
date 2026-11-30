@@ -10,7 +10,7 @@ use std::env;
 use std::path::PathBuf;
 use std::process::{exit, Command};
 
-const CANDIDATES: &[&str] = &["blender","freecad","openscad"];
+const CANDIDATES: &[&str] = &["blender", "freecad", "openscad"];
 
 #[derive(Parser)]
 #[command(name = "sigmaos-craft-3d", about = "Craft 3D modeling for SigmaOS")]
@@ -60,7 +60,10 @@ fn main() {
         Commands::Status => match pick(None) {
             Some(p) => println!("sigmaos-craft-3d: ready — using {}", p.display()),
             None => {
-                eprintln!("sigmaos-craft-3d: no backing application found; install one of: {}", CANDIDATES.join(", "));
+                eprintln!(
+                    "sigmaos-craft-3d: no backing application found; install one of: {}",
+                    CANDIDATES.join(", ")
+                );
                 exit(1);
             }
         },
