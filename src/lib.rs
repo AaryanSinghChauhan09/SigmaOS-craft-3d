@@ -1,98 +1,62 @@
 #![forbid(unsafe_code)]
-//! Craft 3D modeling and scene studio for SigmaOS
+//! Craft 3D mesh, transform, and OBJ exporter engine for SigmaOS.
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Error)]
-pub enum ComponentError {
-    #[error("entry not found: {0}")]
-    NotFound(String),
-    #[error("invalid configuration: {0}")]
-    InvalidConfig(String),
-    #[error("duplicate entry: {0}")]
-    AlreadyExists(String),
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum MeshError {
+    #[error("vertex index {0} out of bounds")]
+    VertexOutOfBounds(usize),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub enum EntryStatus {
-    Ready,
-    Running,
-    Stopped,
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Vec3 {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ComponentEntry {
-    pub id: String,
-    pub label: String,
-    pub status: EntryStatus,
-    pub tags: Vec<String>,
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Mesh {
+    pub name: String,
+    pub vertices: Vec<Vec3>,
+    pub faces: Vec<[usize; 3]>,
 }
 
-impl ComponentEntry {
-    pub fn new(id: &str, label: &str) -> Result<Self, ComponentError> {
-        if id.trim().is_empty() {
-            return Err(ComponentError::InvalidConfig("id cannot be empty".into()));
-        }
-        Ok(Self {
-            id: id.into(),
-            label: label.into(),
-            status: EntryStatus::Ready,
-            tags: Vec::new(),
-        })
-    }
-
-    pub fn start(&mut self) {
-        self.status = EntryStatus::Running;
-    }
-
-    pub fn stop(&mut self) {
-        self.status = EntryStatus::Stopped;
-    }
-
-    pub fn add_tag(&mut self, tag: &str) {
-        if !tag.is_empty() {
-            self.tags.push(tag.into());
-        }
-    }
-}
-
-pub struct ComponentRegistry {
-    entries: Vec<ComponentEntry>,
-}
-
-impl ComponentRegistry {
-    pub fn new() -> Self {
+impl Mesh {
+    pub fn new(name: impl Into<String>) -> Self {
         Self {
-            entries: Vec::new(),
+            name: name.into(),
+            vertices: Vec::new(),
+            faces: Vec::new(),
         }
     }
 
-    pub fn register(&mut self, entry: ComponentEntry) -> Result<(), ComponentError> {
-        if self.entries.iter().any(|e| e.id == entry.id) {
-            return Err(ComponentError::AlreadyExists(entry.id));
+    pub fn add_vertex(&mut self, v: Vec3) -> usize {
+        self.vertices.push(v);
+        self.vertices.len() - 1
+    }
+
+    pub fn add_triangle(&mut self, a: usize, b: usize, c: usize) -> Result<(), MeshError> {
+        for idx in [a, b, c] {
+            if idx >= self.vertices.len() {
+                return Err(MeshError::VertexOutOfBounds(idx));
+            }
         }
-        self.entries.push(entry);
+        self.faces.push([a, b, c]);
         Ok(())
     }
 
-    pub fn get(&self, id: &str) -> Result<&ComponentEntry, ComponentError> {
-        self.entries
-            .iter()
-            .find(|e| e.id == id)
-            .ok_or_else(|| ComponentError::NotFound(id.into()))
-    }
-
-    pub fn running_count(&self) -> usize {
-        self.entries
-            .iter()
-            .filter(|e| e.status == EntryStatus::Running)
-            .count()
-    }
-}
-
-impl Default for ComponentRegistry {
-    fn default() -> Self {
-        Self::new()
+    pub fn to_obj(&self) -> String {
+        let mut out = format!("o {}\n", self.name);
+        for v in &self.vertices {
+            out.push_str(&format!("v {} {} {}\n", v.x, v.y, v.z));
+        }
+        for f in &self.faces {
+            out.push_str(&format!("f {} {} {}\n", f[0] + 1, f[1] + 1, f[2] + 1));
+        }
+        out
     }
 }
 
@@ -101,133 +65,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_register_and_get_aaa() {
+    fn test_mesh_triangle_and_obj_export_aaa() {
         // Arrange
-        let mut reg = ComponentRegistry::new();
-        let entry = ComponentEntry::new("item-1", "Primary Item").unwrap();
+        let mut m = Mesh::new("Tri");
+        let a = m.add_vertex(Vec3 {
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+        });
+        let b = m.add_vertex(Vec3 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+        });
+        let c = m.add_vertex(Vec3 {
+            x: 0.0,
+            y: 1.0,
+            z: 0.0,
+        });
 
         // Act
-        reg.register(entry).unwrap();
+        m.add_triangle(a, b, c).unwrap();
+        let obj = m.to_obj();
 
         // Assert
-        assert_eq!(reg.get("item-1").unwrap().label, "Primary Item");
+        assert!(obj.contains("o Tri"));
+        assert!(obj.contains("f 1 2 3"));
     }
 
     #[test]
-    fn test_status_lifecycle_aaa() {
+    fn test_out_of_bounds_vertex_fails_fast_aaa() {
         // Arrange
-        let mut reg = ComponentRegistry::new();
-        let mut entry = ComponentEntry::new("svc-1", "Service").unwrap();
-        entry.start();
-        reg.register(entry).unwrap();
+        let mut m = Mesh::new("Bad");
 
         // Act
-        let running = reg.running_count();
+        let res = m.add_triangle(0, 1, 2);
 
         // Assert
-        assert_eq!(running, 1);
-    }
-
-    #[test]
-    fn test_duplicate_entry_aaa() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        reg.register(ComponentEntry::new("dup", "First").unwrap())
-            .unwrap();
-
-        // Act
-        let res = reg.register(ComponentEntry::new("dup", "Second").unwrap());
-
-        // Assert
-        assert!(matches!(res, Err(ComponentError::AlreadyExists(_))));
-    }
-
-    #[test]
-    fn test_invalid_empty_id_aaa() {
-        // Arrange / Act
-        let res = ComponentEntry::new("", "Invalid");
-
-        // Assert
-        assert!(matches!(res, Err(ComponentError::InvalidConfig(_))));
-    }
-
-    #[test]
-    fn test_stop_entry() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        entry.start();
-        // Act
-        entry.stop();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Stopped);
-    }
-
-    #[test]
-    fn test_add_tag() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Act
-        entry.add_tag("tag1");
-        // Assert
-        assert_eq!(entry.tags.len(), 1);
-    }
-
-    #[test]
-    fn test_add_empty_tag_ignored() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Act
-        entry.add_tag("");
-        // Assert
-        assert!(entry.tags.is_empty());
-    }
-
-    #[test]
-    fn test_entry_status_lifecycle() {
-        // Arrange
-        let mut entry = ComponentEntry::new("entry", "Test").unwrap();
-        // Assert initial
-        assert_eq!(entry.status, EntryStatus::Ready);
-        // Act start
-        entry.start();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Running);
-        // Act stop
-        entry.stop();
-        // Assert
-        assert_eq!(entry.status, EntryStatus::Stopped);
-    }
-
-    #[test]
-    fn test_running_count_empty() {
-        // Arrange
-        let reg = ComponentRegistry::new();
-        // Act / Assert
-        assert_eq!(reg.running_count(), 0);
-    }
-
-    #[test]
-    fn test_multiple_entries() {
-        // Arrange
-        let mut reg = ComponentRegistry::new();
-        let e1 = ComponentEntry::new("entry-1", "Entry One").unwrap();
-        let e2 = ComponentEntry::new("entry-2", "Entry Two").unwrap();
-        let e3 = ComponentEntry::new("entry-3", "Entry Three").unwrap();
-        // Act
-        reg.register(e1).unwrap();
-        reg.register(e2).unwrap();
-        reg.register(e3).unwrap();
-        // Assert
-        assert!(reg.get("entry-1").is_ok());
-        assert!(reg.get("entry-2").is_ok());
-        assert!(reg.get("entry-3").is_ok());
-    }
-
-    #[test]
-    fn test_entry_status_values() {
-        // Arrange / Assert
-        assert_eq!(EntryStatus::Ready, EntryStatus::Ready);
-        assert_eq!(EntryStatus::Running, EntryStatus::Running);
-        assert_eq!(EntryStatus::Stopped, EntryStatus::Stopped);
+        assert_eq!(res, Err(MeshError::VertexOutOfBounds(0)));
     }
 }
