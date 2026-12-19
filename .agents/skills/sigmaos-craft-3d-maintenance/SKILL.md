@@ -1,6 +1,6 @@
 ---
 name: sigmaos-craft-3d-maintenance
-description: Maintain SigmaOS-craft-3d (system): Craft 3D modeling and scene studio for SigmaOS
+description: "Maintain SigmaOS-craft-3d (system): Craft 3D modeling and scene studio for SigmaOS"
 ---
 
 # SigmaOS-craft-3d Maintenance & Parity Skill
