@@ -4,7 +4,7 @@ Craft 3D modeling and scene studio for SigmaOS
 
 ## Overview
 
-`SigmaOS-craft-3d` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-craft-3d` — Craft 3D modeling and scene studio for SigmaOS. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, tested code, and SigmaOS identity only.
 
